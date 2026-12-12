@@ -11,6 +11,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     InlineKeyboardButton,
     CallbackQuery,
+    ReplyKeyboardRemove,
 )
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
@@ -74,8 +75,13 @@ def back_menu():
 @dp.message(Command("start"))
 async def start(message: Message):
     await message.answer(
+        "Старое меню отключено.",
+        reply_markup=ReplyKeyboardRemove()
+    )
+
+    await message.answer(
         "🌐 WEXUS VPN\n\n"
-        "Добро пожаловать!\n"
+        "Добро пожаловать!\n\n"
         "Управляй подписками и подключениями "
         "в одном месте.\n\n"
         "Выбери нужный раздел:",
@@ -85,43 +91,27 @@ async def start(message: Message):
 
 @dp.message(Command("plans"))
 async def plans_command(message: Message):
-    await show_plans(message)
-
-
-async def show_plans(target):
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(
+    await message.answer(
+        "🌐 ТАРИФЫ WEXUS VPN\n\n"
+        "Выбери срок подписки:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(
                 text="1 месяц",
                 callback_data="plan_1"
-            )
-        ],
-        [
-            InlineKeyboardButton(
+            )],
+            [InlineKeyboardButton(
                 text="3 месяца",
                 callback_data="plan_3"
-            )
-        ],
-        [
-            InlineKeyboardButton(
+            )],
+            [InlineKeyboardButton(
                 text="6 месяцев",
                 callback_data="plan_6"
-            )
-        ],
-        [
-            InlineKeyboardButton(
+            )],
+            [InlineKeyboardButton(
                 text="⬅️ Назад",
                 callback_data="home"
-            )
-        ]
-    ])
-
-    await target.answer(
-        "🌐 ТАРИФЫ WEXUS VPN\n\n"
-        "Выбери интересующий срок подписки.\n\n"
-        "Сейчас тарифы демонстрационные. "
-        "Продажа и выдача доступа пока не подключены.",
-        reply_markup=keyboard
+            )]
+        ])
     )
 
 
@@ -156,9 +146,9 @@ async def plans_callback(callback: CallbackQuery):
 async def plan_selected(callback: CallbackQuery):
     await callback.answer()
     await callback.message.edit_text(
-        "📦 Этот тариф пока находится в разработке.\n\n"
-        "Мы подключим реальные подписки после настройки "
-        "собственной VPN-инфраструктуры.",
+        "📦 Этот тариф пока в разработке.\n\n"
+        "Реальные подписки и VPN-доступ "
+        "будут подключены после настройки сервера.",
         reply_markup=back_menu()
     )
 
@@ -168,7 +158,7 @@ async def account(callback: CallbackQuery):
     await callback.answer()
     await callback.message.edit_text(
         "👤 МОЙ АККАУНТ\n\n"
-        f"Ваш Telegram ID: {callback.from_user.id}\n"
+        f"Telegram ID: {callback.from_user.id}\n"
         "Статус: тестовый аккаунт\n"
         "Подписка: отсутствует",
         reply_markup=back_menu()
@@ -180,8 +170,8 @@ async def configs(callback: CallbackQuery):
     await callback.answer()
     await callback.message.edit_text(
         "📦 МОИ ПОДКЛЮЧЕНИЯ\n\n"
-        "У вас пока нет активных VPN-подключений.\n"
-        "Этот раздел заработает после настройки сервера.",
+        "Активных VPN-подключений пока нет.\n\n"
+        "Раздел заработает после настройки сервера.",
         reply_markup=back_menu()
     )
 
@@ -201,7 +191,7 @@ async def support(callback: CallbackQuery):
     await callback.answer()
     await callback.message.edit_text(
         "💬 ПОДДЕРЖКА WEXUS VPN\n\n"
-        "Если у тебя есть вопросы, напиши администратору сервиса.",
+        "Раздел поддержки скоро будет подключён.",
         reply_markup=back_menu()
     )
 
@@ -221,11 +211,15 @@ async def handle_webhook(request):
         received = request.headers.get(
             "X-Telegram-Bot-Api-Secret-Token", ""
         )
-        if not hmac.compare_digest(received, WEBHOOK_SECRET):
+        if not hmac.compare_digest(
+            received, WEBHOOK_SECRET
+        ):
             return web.Response(status=403)
 
     data = await request.json()
-    update = Update.model_validate(data, context={"bot": bot})
+    update = Update.model_validate(
+        data, context={"bot": bot}
+    )
     await dp.feed_update(bot, update)
     return web.Response(text="OK")
 
@@ -238,14 +232,19 @@ async def on_startup(app):
 
 
 async def on_shutdown(app):
+    await bot.delete_webhook()
     await bot.session.close()
 
 
 app = web.Application()
 app.router.add_post("/webhook", handle_webhook)
-app.router.add_get("/", lambda request: web.Response(
-    text="WEXUS VPN bot is running"
-))
+app.router.add_get(
+    "/",
+    lambda request: web.Response(
+        text="WEXUS VPN is running"
+    )
+)
+
 app.on_startup.append(on_startup)
 app.on_shutdown.append(on_shutdown)
 
