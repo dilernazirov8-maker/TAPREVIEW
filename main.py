@@ -1,15 +1,27 @@
 
-import asyncio
 import os
+from aiohttp import web
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
-from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton
+from aiogram.types import (
+    Message,
+    Update,
+    ReplyKeyboardMarkup,
+    KeyboardButton
+)
 
 TOKEN = os.getenv("BOT_TOKEN")
+HOST = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+SECRET = os.getenv("WEBHOOK_SECRET")
+
+if not TOKEN or not HOST or not SECRET:
+    raise RuntimeError("Не настроены переменные окружения")
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
+
+WEBHOOK_PATH = "/webhook"
 
 menu = ReplyKeyboardMarkup(
     keyboard=[
@@ -36,8 +48,7 @@ async def start(message: Message):
 async def catalog(message: Message):
     await message.answer(
         "🛍 КАТАЛОГ TAPREVIEW\n\n"
-        "Выберите NFC-карты для вашего бизнеса.\n\n"
-        "Для заказа напишите в поддержку."
+        "Скоро здесь появятся наши NFC-карты."
     )
 
 
@@ -53,7 +64,7 @@ async def orders(message: Message):
 async def reviews(message: Message):
     await message.answer(
         "⭐ ОТЗЫВЫ TAPREVIEW\n\n"
-        "Здесь скоро появятся отзывы наших клиентов."
+        "Скоро здесь появятся отзывы клиентов."
     )
 
 
@@ -65,12 +76,41 @@ async def support(message: Message):
     )
 
 
-async def main():
-    if not TOKEN:
-        raise RuntimeError("Не задан BOT_TOKEN")
+async def handle_webhook(request):
+    if request.headers.get(
+        "X-Telegram-Bot-Api-Secret-Token"
+    ) != SECRET:
+        raise web.HTTPForbidden()
 
-    await dp.start_polling(bot)
+    data = await request.json()
+    update = Update.model_validate(data, context={"bot": bot})
+    await dp.feed_update(bot, update)
+
+    return web.Response(text="OK")
+
+
+async def on_startup(app):
+    await bot.set_webhook(
+        url=f"https://{HOST}{WEBHOOK_PATH}",
+        secret_token=SECRET
+    )
+
+
+async def on_cleanup(app):
+    await bot.delete_webhook()
+    await bot.session.close()
+
+
+app = web.Application()
+app.router.add_post(WEBHOOK_PATH, handle_webhook)
+app.router.add_get("/", lambda request: web.Response(text="TAPREVIEW is running"))
+app.on_startup.append(on_startup)
+app.on_cleanup.append(on_cleanup)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    web.run_app(
+        app,
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", 10000))
+    )
